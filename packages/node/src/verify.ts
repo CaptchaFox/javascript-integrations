@@ -1,10 +1,64 @@
-import { request } from 'https';
 import { stringify } from 'querystring';
-import { ParseError } from './errors/ParseError';
+import { postJson } from './request';
 import { withRetry } from './withRetry';
 
-const HOST = 'api.captchafox.com';
 const API_PATH = '/siteverify';
+
+/** Error codes the /siteverify endpoint can return */
+export type VerifyErrorCode =
+  | 'missing-input-secret'
+  | 'invalid-input-secret'
+  | 'missing-input-response'
+  | 'invalid-input-response'
+  | 'invalid-input-sitekey'
+  | 'bad-request'
+  | 'invalid-ip-match'
+  | 'timeout-or-duplicate';
+
+/** Risk assessed for the session that solved the challenge */
+export type VerifyRisk = 'low' | 'medium' | 'high';
+
+/**
+ * Details about the session that solved the challenge.
+ * Only available on plans that include insights.
+ */
+export type VerifyInsights = {
+  score?: number;
+  risk: VerifyRisk;
+  session: {
+    id: string;
+    time_start?: string;
+    time_end?: string;
+    solve_duration: number;
+    attempts: number;
+    challenge: string;
+    simulated: boolean;
+    headless?: boolean;
+    automation?: boolean;
+    host?: string;
+    path?: string;
+    browser?: string;
+    device?: string;
+    agent?: string;
+  };
+  ip: {
+    address?: string;
+    tor: boolean;
+    vpn: boolean;
+    proxy: boolean;
+    hosting: boolean;
+    service?: string;
+    country?: string;
+    asn?: number | null;
+    org?: string;
+    mobile?: boolean;
+    version?: number;
+    proxyDetails?: {
+      service: string;
+      type?: string;
+    };
+  };
+};
 
 /**
  * The response returned from the /siteverify
@@ -24,7 +78,10 @@ export type VerifyResponse = {
   hostname?: string;
 
   /** List of error codes. Only included if success is false */
-  'error-codes'?: string[];
+  'error-codes'?: VerifyErrorCode[];
+
+  /** Details about the solving session. Only included on plans with insights */
+  insights?: VerifyInsights;
 };
 
 export type VerifyPayload = NodeJS.Dict<string> & {
@@ -44,65 +101,23 @@ async function verifyRequest(
   sitekey?: string,
   remoteIp?: string
 ): Promise<VerifyResponse> {
-  return new Promise(function verifyPromise(resolve, reject) {
-    const payload: VerifyPayload = { secret, response: token };
+  const payload: VerifyPayload = { secret, response: token };
 
-    if (sitekey) {
-      payload.sitekey = sitekey;
-    }
+  if (sitekey) {
+    payload.sitekey = sitekey;
+  }
 
-    if (remoteIp) {
-      payload.remoteIp = remoteIp;
-    }
+  if (remoteIp) {
+    payload.remoteIp = remoteIp;
+  }
 
-    const data = stringify(payload);
-    const options = {
-      host: HOST,
-      path: API_PATH,
-      method: 'POST',
-      headers: {
-        'content-type': 'application/x-www-form-urlencoded',
-        'content-length': Buffer.byteLength(data),
-        'x-spark': `nj-${process.env.VERSION}`
-      }
-    };
-
-    const apiRequest = request(options, (response) => {
-      response.setEncoding('utf8');
-
-      let responseBuffer = '';
-
-      response
-        .on('error', (error) => {
-          reject(error);
-        })
-        .on('data', (chunk) => (responseBuffer += chunk))
-        .on('end', () => {
-          try {
-            const json = JSON.parse(responseBuffer);
-            resolve(json);
-          } catch (error) {
-            if (error instanceof SyntaxError) {
-              const errorResponse = new ParseError({
-                code: response.statusCode,
-                message: error.message,
-                body: responseBuffer
-              });
-              reject(errorResponse);
-              return;
-            }
-
-            reject(error);
-          }
-        });
-    });
-
-    apiRequest.on('error', (error) => {
-      reject(error);
-    });
-    apiRequest.write(data);
-    apiRequest.end();
+  const { body } = await postJson<VerifyResponse>({
+    path: API_PATH,
+    body: stringify(payload),
+    contentType: 'application/x-www-form-urlencoded'
   });
+
+  return body;
 }
 
 type OptionalProps = {

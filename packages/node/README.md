@@ -104,6 +104,27 @@ try {
 }
 ```
 
+### IP Risk Intelligence
+
+`checkIpRisk(apiKey, ip, options?)` checks an IP address with the [IP Risk Intelligence API](https://docs.captchafox.com/intelligence-apis/ip-risk). It needs a portal API token that is allowed to call the IP Risk Intelligence API, not the organization secret used by `verify`.
+
+```ts
+import { checkIpRisk, IntelligenceApiError } from '@captchafox/node';
+
+try {
+  const risk = await checkIpRisk('api_token', request.ip);
+  if (risk.risk_level === 'high' || risk.risk_level === 'very_high') {
+    // e.g. require additional verification
+  }
+} catch (error) {
+  if (error instanceof IntelligenceApiError) {
+    console.error(error.status, error.code); // e.g. 429 api_quota_exceeded
+  }
+}
+```
+
+If the API refuses the request, `checkIpRisk` rejects with an `IntelligenceApiError` that carries the HTTP `status` and the error `code` (`invalid_input`, `invalid_api_key`, `api_not_enabled_for_plan`, `token_not_allowed_for_api`, `rate_limit_exceeded`, `api_quota_exceeded` or `upstream_unavailable`). Only server errors, network errors and invalid JSON are retried; `retry.attempts` defaults to `4`.
+
 ### Testing
 
 Use the [test keys](https://docs.captchafox.com/en/automated-testing) in automated tests. They provide no protection and must not be used in production.
