@@ -1,5 +1,13 @@
 # @captchafox/node
 
+## 1.6.0
+
+### Minor Changes
+
+- 59dd042: feat: add `checkIpRisk` for the IP Risk Intelligence API and type the `insights` of verify responses
+
+  `checkIpRisk(apiKey, ip)` calls `POST /v1/intelligence/ip-risk/check` and rejects with an `IntelligenceApiError` (HTTP `status` and error `code`) when the API refuses the request. `VerifyResponse` now types `insights` and the known `error-codes`.
+
 ## 1.5.2
 
 ### Patch Changes
